@@ -1,0 +1,251 @@
+//@nome Bit Wallet
+//@name Bit Wallet
+//@cor 0xC300
+//@versao 1
+//@desc Receber e enviar bitcoin. A chave fica no cofre.
+//@desc_en Receive and send bitcoin. Key stays in the vault.
+
+// Bit Wallet - app do BitOS (BitScript).
+// Este app NUNCA ve a chave: ele pede ao cofre do sistema (cart_...) e o proprio
+// BitOS mostra a confirmacao e pede o PIN antes de assinar qualquer envio.
+var tela = 0            // 0 inicio, 1 receber, 2 destino, 3 valor, 4 taxa, 5 enviando, 6 resultado
+var sel = 0
+var quadro = 0
+var pediu = nao         // ja pediu para atualizar nesta abertura
+var valor = 0           // em satoshis
+var cursor = 0          // 0..8 = digitos, 9 = linha de opcoes
+var tudo = nao
+var aviso_ = ""
+var txAntes = ""
+var esperando = nao     // esperando a tela de confirmacao do sistema
+var taxaEscolhida = 0
+
+func btc(s) {
+  var f = txt(s % 100000000)
+  enquanto tam(f) < 8 { f = "0" + f }
+  retorna txt(int(s / 100000000)) + "." + f
+}
+func digito(i) {                        // digito i do valor (0 = inteiro, 1..8 = casas)
+  var d = [100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1]
+  retorna int(valor / d[i]) % 10
+}
+func mudaDigito(i, delta) {
+  var d = [100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1]
+  var atual = digito(i)
+  var novo = (atual + delta + 10) % 10
+  valor = valor + (novo - atual) * d[i]
+}
+func cabecalho(t) {
+  ret(0, 0, 128, 15, rgb(200, 96, 0)); texto(4, 4, t, 1, BRANCO)
+  textod(124, 4, txt(hora()) + ":" + doisDig(minuto()), 1, BRANCO)
+}
+func doisDig(n) { se n < 10 { retorna "0" + n } retorna txt(n) }
+func opcoes(y, lista) {
+  para (var i = 0; i < tam(lista); i++) {
+    se i == sel { retr(8, y + i * 16 - 3, 112, 14, 6, AZUL) }
+    textoc(64, y + i * 16, lista[i])
+  }
+}
+func quebra(y, s, cor) {             // texto longo em linhas de 21 letras
+  var i = 0
+  enquanto i < tam(s) { texto(1, y, fatia(s, i, i + 21), 1, cor); y += 10; i += 21 }
+}
+
+func iniciar() { tela = 0; sel = 0 }
+func passo() {
+  quadro++
+  se !cart_existe() { tela = 0; pediu = nao; esperando = nao }
+  se cart_aberta() && !pediu && !cart_tela() { pediu = sim; cart_atualizar() }
+  // volta da tela de confirmacao do sistema
+  se tela == 5 && !cart_tela() && esperando {
+    se !cart_ocupada() {
+      esperando = nao
+      se cart_txid() != "" && cart_txid() != txAntes { tela = 6 } senao se cart_erro() != "" { tela = 6 } senao { tela = 4; aviso_ = tr("Envio cancelado", "Send cancelled") }
+    }
+  }
+  se tela == 2 && cart_lido() != "" && cursor == 0 { cursor = 1; sel = 0; se cart_lidovalor() > 0 { valor = cart_lidovalor() } }
+}
+
+func evento(e) {
+  aviso_ = ""
+  se !cart_existe() { se e == CLIQUE { cart_criar() } retorna }
+  se !cart_aberta() { se e == CLIQUE { cart_abrir() } retorna }
+  se tela == 0 {
+    se e == CIMA { sel = (sel + 3) % 4 }
+    se e == BAIXO { sel = (sel + 1) % 4 }
+    se e == CLIQUE {
+      se sel == 0 { tela = 1; sel = 0 }
+      senao se sel == 1 { tela = 2; sel = 0; cursor = 0; valor = 0; tudo = nao }
+      senao se sel == 2 { cart_atualizar() }
+      senao { cart_apagar() }
+    }
+    retorna
+  }
+  se tela == 1 {
+    se e == CIMA || e == BAIXO { sel = 1 - sel }
+    se e == CLIQUE { se sel == 1 { cart_novo(); sel = 0 } senao { tela = 0 } }
+    retorna
+  }
+  se tela == 2 {                         // destino
+    var n = 2
+    se e == CIMA { sel = (sel + n - 1) % n }
+    se e == BAIXO { sel = (sel + 1) % n }
+    se e == CLIQUE {
+      se cursor == 0 { se sel == 0 { cart_lerqr() } senao { tela = 0; sel = 1 } }
+      senao { se sel == 0 { tela = 3; cursor = 0; sel = 0 } senao { cursor = 0; cart_lerqr() } }
+    }
+    retorna
+  }
+  se tela == 3 {                         // valor
+    se cursor < 9 {
+      se e == CIMA { mudaDigito(cursor, 1) }
+      se e == BAIXO { mudaDigito(cursor, -1) }
+      se e == CLIQUE { cursor++; sel = 0 }
+      tudo = nao
+    } senao {
+      se e == CIMA { sel = (sel + 3) % 4 }
+      se e == BAIXO { sel = (sel + 1) % 4 }
+      se e == CLIQUE {
+        se sel == 0 { se valor < 546 { aviso_ = tr("Valor minimo 546 sat", "Minimum 546 sat") } senao { tudo = nao; tela = 4; sel = 1 } }
+        senao se sel == 1 { tudo = sim; tela = 4; sel = 1 }
+        senao se sel == 2 { cursor = 0 }
+        senao { tela = 2; cursor = 1; sel = 0 }
+      }
+    }
+    retorna
+  }
+  se tela == 4 {                         // taxa
+    se e == CIMA { sel = (sel + 3) % 4 }
+    se e == BAIXO { sel = (sel + 1) % 4 }
+    se e == CLIQUE {
+      se sel == 3 { tela = 3; cursor = 9; sel = 0; retorna }
+      var t = cart_taxa(sel)
+      se t <= 0 { cart_atualizar(); aviso_ = tr("Buscando taxas...", "Getting fees..."); retorna }
+      taxaEscolhida = t
+      txAntes = cart_txid()
+      var r = cart_enviar(cart_lido(), valor, t, tudo)
+      se r != "" { aviso_ = r } senao { tela = 5; esperando = sim }
+    }
+    retorna
+  }
+  se tela == 6 { se e == CLIQUE { tela = 0; sel = 0; valor = 0; cart_atualizar() } retorna }
+}
+
+func desenhar() {
+  limpa(PRETO)
+  se !cart_existe() {
+    cabecalho("Bit Wallet")
+    circ(64, 52, 24, BTC); simbolo(64, 52, 3, BRANCO)
+    textoc(64, 86, tr("Nenhuma carteira", "No wallet yet"))
+    textoc(64, 100, tr("A chave fica no cofre", "The key stays in the"), 1, CINZA)
+    textoc(64, 110, tr("do sistema, com PIN", "system vault, with PIN"), 1, CINZA)
+    retr(14, 126, 100, 16, 7, AZUL); textoc(64, 130, tr("Criar carteira", "Create wallet"))
+    retorna
+  }
+  se !cart_aberta() {
+    cabecalho("Bit Wallet")
+    retr(50, 50, 28, 24, 4, BTC); bordar(54, 34, 20, 26, 9, BTC); bordar(55, 35, 18, 24, 8, BTC); circ(64, 60, 3, PRETO)
+    textoc(64, 86, tr("Carteira protegida", "Wallet locked"))
+    retr(14, 120, 100, 16, 7, AZUL); textoc(64, 124, tr("Abrir com PIN", "Unlock with PIN"))
+    retorna
+  }
+  se tela == 0 {
+    cabecalho("Bit Wallet")
+    texto(4, 20, tr("Saldo", "Balance"), 1, CINZA)
+    se cart_atualizada() {
+      textoc(64, 32, btc(cart_saldo()), 2, OURO); textoc(64, 50, "BTC", 1, BTC)
+      se cart_pendente() > 0 { textoc(64, 60, "+" + btc(cart_pendente()) + tr(" chegando", " incoming"), 1, CINZA) }
+    } senao { textoc(64, 36, "--", 2, CINZA) }
+    var st = ""
+    se cart_ocupada() { st = tr("Atualizando...", "Updating...") } senao { st = cart_erro() }
+    textoc(64, 72, st, 1, CINZA)
+    opcoes(88, [tr("Receber", "Receive"), tr("Enviar", "Send"), tr("Atualizar", "Refresh"), tr("Apagar carteira", "Erase wallet")])
+    retorna
+  }
+  se tela == 1 {
+    cabecalho(tr("Receber", "Receive"))
+    var e = cart_endereco()
+    qr(15, 16, "bitcoin:" + e, 3)
+    quebra(117, e, BRANCO)
+    var op = [tr("Voltar", "Back"), tr("Novo endereco", "New address")]
+    retr(4, 147, 58, 12, 5, AZUL * (sel == 0) + CAIXA * (sel != 0)); textoc(33, 149, op[0])
+    retr(66, 147, 58, 12, 5, AZUL * (sel == 1) + CAIXA * (sel != 1)); textoc(95, 149, tr("Novo", "New"))
+    retorna
+  }
+  se tela == 2 {
+    cabecalho(tr("Enviar: para", "Send: to"))
+    se cursor == 0 {
+      textoc(64, 40, tr("Leia o QR code do", "Scan the QR code of"))
+      textoc(64, 52, tr("endereco de destino", "the destination address"))
+      opcoes(96, [tr("Ler QR code", "Scan QR code"), tr("Voltar", "Back")])
+    } senao {
+      texto(4, 22, tr("Destino:", "Destination:"), 1, CINZA)
+      quebra(34, cart_lido(), BRANCO)
+      se cart_lidovalor() > 0 { textoc(64, 74, tr("pede ", "asks ") + btc(cart_lidovalor()) + " BTC", 1, OURO) }
+      opcoes(100, [tr("Continuar", "Continue"), tr("Ler outro", "Scan again")])
+    }
+    retorna
+  }
+  se tela == 3 {
+    cabecalho(tr("Enviar: valor", "Send: amount"))
+    texto(4, 22, tr("Valor em BTC", "Amount in BTC"), 1, CINZA)
+    // digitos grandes: 0.00000000
+    var x = 4
+    para (var i = 0; i < 9; i++) {
+      se i == 1 { texto(x, 40, ".", 2, BRANCO); x += 8 }
+      var cor = BRANCO
+      se i == cursor { ret(x - 1, 56, 12, 2, BTC); cor = OURO }
+      texto(x, 40, digito(i), 2, cor); x += 13
+    }
+    textoc(64, 64, valor + " sat", 1, CINZA)
+    se cursor < 9 { textoc(64, 82, tr("gire: muda o numero", "turn: change digit"), 1, CINZA); textoc(64, 94, tr("clique: proximo", "click: next"), 1, CINZA) }
+    senao { opcoes(80, [tr("Continuar", "Continue"), tr("Enviar tudo", "Send all"), tr("Corrigir", "Edit"), tr("Voltar", "Back")]) }
+    se aviso_ != "" { textoc(64, 146, aviso_, 1, VERM) }
+    retorna
+  }
+  se tela == 4 {
+    cabecalho(tr("Enviar: taxa", "Send: fee"))
+    se tudo { textoc(64, 22, tr("Enviar tudo", "Send all"), 1, OURO) } senao { textoc(64, 22, btc(valor) + " BTC", 1, OURO) }
+    var nomes = [tr("Rapida", "Fast"), tr("Media", "Medium"), tr("Barata", "Cheap")]
+    para (var i = 0; i < 3; i++) {
+      var y = 40 + i * 20
+      se i == sel { retr(4, y - 4, 120, 18, 6, AZUL) }
+      texto(10, y, nomes[i])
+      var t = cart_taxa(i)
+      se t > 0 { textod(120, y, t + " sat/vB", 1, OURO) } senao { textod(120, y, "?", 1, CINZA) }
+    }
+    var yv = 100
+    se sel == 3 { retr(4, yv - 4, 120, 18, 6, AZUL) }
+    textoc(64, yv, tr("Voltar", "Back"))
+    se aviso_ != "" { quebra(124, aviso_, VERM) } senao { textoc(64, 130, tr("o sistema confirma", "the system confirms"), 1, CINZA); textoc(64, 140, tr("e pede o PIN", "and asks the PIN"), 1, CINZA) }
+    retorna
+  }
+  se tela == 5 {
+    cabecalho(tr("Enviando", "Sending"))
+    moeda(64, 60, 20)
+    textoc(64, 96, tr("Transmitindo...", "Broadcasting..."))
+    retorna
+  }
+  se tela == 6 {
+    var id = cart_txid()
+    se id != "" && id != txAntes {
+      cabecalho(tr("Enviado!", "Sent!"))
+      circ(64, 46, 20, VERDE_E); linha(54, 46, 61, 53, BRANCO); linha(61, 53, 75, 38, BRANCO); linha(54, 47, 61, 54, BRANCO); linha(61, 54, 75, 39, BRANCO)
+      textoc(64, 74, tr("Transacao enviada", "Transaction sent"))
+      texto(4, 90, "txid:", 1, CINZA); quebra(100, id, CINZA)
+      se cart_erro() != "" { textoc(64, 132, cart_erro(), 1, VERM) }
+    } senao {
+      cabecalho(tr("Nao enviado", "Not sent"))
+      textoc(64, 40, tr("A rede recusou:", "Network refused:"), 1, VERM)
+      quebra(56, cart_erro(), BRANCO)
+    }
+    textoc(64, 148, tr("clique: voltar", "click: back"), 1, OURO)
+    retorna
+  }
+}
+func icone(x, y, c) {
+  retr(x - 20, y - 14, 40, 30, 6, BRANCO)
+  retr(x - 20, y - 18, 32, 8, 4, BRANCO)
+  ret(x + 6, y - 4, 16, 12, c); circ(x + 13, y + 2, 3, BRANCO)
+  simbolo(x - 6, y + 1, 2, c)
+}
