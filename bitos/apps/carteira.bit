@@ -1,7 +1,7 @@
 //@nome Bit Wallet
 //@name Bit Wallet
 //@cor 0xC300
-//@versao 1
+//@versao 2
 //@desc Receber e enviar bitcoin. A chave fica no cofre.
 //@desc_en Receive and send bitcoin. Key stays in the vault.
 
@@ -198,7 +198,7 @@ func desenhar() {
       texto(x, 40, digito(i), 2, cor); x += 13
     }
     textoc(64, 64, valor + " sat", 1, CINZA)
-    se cursor < 9 { textoc(64, 82, tr("gire: muda o numero", "turn: change digit"), 1, CINZA); textoc(64, 94, tr("clique: proximo", "click: next"), 1, CINZA) }
+    se cursor < 9 { textoc(64, 82, tr("setas: muda o numero", "arrows: change digit"), 1, CINZA); textoc(64, 94, tr("OK: proximo", "OK: next"), 1, CINZA) }
     senao { opcoes(80, [tr("Continuar", "Continue"), tr("Enviar tudo", "Send all"), tr("Corrigir", "Edit"), tr("Voltar", "Back")]) }
     se aviso_ != "" { textoc(64, 146, aviso_, 1, VERM) }
     retorna

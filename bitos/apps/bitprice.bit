@@ -1,7 +1,7 @@
 //@nome Bit Price
 //@name Bit Price
 //@cor 0xF4A0
-//@versao 1
+//@versao 2
 //@desc Preco do Bitcoin em dolar e real, com grafico de 24 h.
 //@desc_en Bitcoin price in USD and BRL with a 24 h chart.
 
@@ -141,7 +141,7 @@ func desenhar() {
   senao se erro != "" { st = erro; cor = VERM }
   senao se horaTxt != "" { st = tr("Atualizado ", "Updated ") + horaTxt }
   textoc(64, 128, st, 1, cor)
-  se (quadro / 90) % 2 { textoc(64, 140, tr("gire: USD/BRL", "turn: USD/BRL"), 1, CAIXA) } senao { textoc(64, 140, tr("clique: atualizar", "click: refresh"), 1, CAIXA) }
+  se (quadro / 90) % 2 { textoc(64, 140, tr("setas: USD/BRL", "arrows: USD/BRL"), 1, CAIXA) } senao { textoc(64, 140, tr("clique: atualizar", "click: refresh"), 1, CAIXA) }
 }
 func grafico(x, y, w, h, fator) {
   borda(x - 1, y - 1, w + 2, h + 2, CINZA_E)

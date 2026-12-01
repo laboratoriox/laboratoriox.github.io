@@ -1,9 +1,9 @@
 //@nome Calc
 //@name Calc
 //@cor 0xFD20
-//@versao 1
-//@desc Calculadora: gire para escolher a tecla e clique.
-//@desc_en Calculator: turn to pick a key and click.
+//@versao 2
+//@desc Calculadora: setas para escolher a tecla, OK para apertar.
+//@desc_en Calculator: arrows pick a key, OK presses it.
 
 // Calc - app do BitOS (BitScript)
 var TECLAS = "789/456x123-C0=+"

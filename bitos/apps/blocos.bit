@@ -1,9 +1,9 @@
 //@nome Blocos
 //@name Blocks
 //@cor 0x7817
-//@versao 1
-//@desc Gire para mover, clique para girar a peca. Complete linhas!
-//@desc_en Turn to move, click to rotate. Clear lines!
+//@versao 2
+//@desc Setas movem, OK gira a peca. Complete linhas!
+//@desc_en Arrows move, OK rotates. Clear lines!
 
 // Blocos (estilo Tetris) - app do BitOS (BitScript)
 var TOPO = 14
@@ -118,8 +118,8 @@ func placar() {
   se estado == 0 {
     retr(8, 62, 112, 40, 8, FUNDO); bordar(8, 62, 112, 40, 8, BTC)
     textoc(64, 68, tr("Blocos", "Blocks"), 1, BTC)
-    textoc(64, 80, tr("gire: mover", "turn: move"))
-    textoc(64, 91, tr("clique: girar", "click: rotate"), 1, CINZA)
+    textoc(64, 80, tr("setas: mover", "arrows: move"))
+    textoc(64, 91, tr("OK: girar", "OK: rotate"), 1, CINZA)
   }
   se estado == 2 { fim() }
 }

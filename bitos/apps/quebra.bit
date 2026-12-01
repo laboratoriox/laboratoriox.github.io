@@ -1,9 +1,9 @@
 //@nome Quebra-Blocos
 //@name Brick Breaker
 //@cor 0xC104
-//@versao 1
-//@desc Gire para mover a raquete e quebre todos os blocos.
-//@desc_en Turn to move the paddle and break every brick.
+//@versao 2
+//@desc Setas movem a raquete. Quebre todos os blocos!
+//@desc_en Arrows move the paddle. Break every brick!
 
 // Quebra-Blocos - app do BitOS (BitScript)
 var TOPO = 14
@@ -96,7 +96,7 @@ func placar() {
   se estado == 0 {
     retr(8, 62, 112, 40, 8, FUNDO); bordar(8, 62, 112, 40, 8, BTC)
     textoc(64, 68, tr("Quebra-Blocos", "Brick Breaker"), 1, BTC)
-    textoc(64, 80, tr("gire: mover", "turn: move"))
+    textoc(64, 80, tr("setas: mover", "arrows: move"))
     textoc(64, 91, tr("clique: lancar", "click: launch"), 1, CINZA)
   }
   se estado == 2 { fim() }

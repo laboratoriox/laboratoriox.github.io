@@ -1,9 +1,9 @@
 //@nome Cobrinha
 //@name Snake
 //@cor 0x0360
-//@versao 1
-//@desc Gire para virar e coma as moedas sem bater.
-//@desc_en Turn to steer and eat the coins without crashing.
+//@versao 2
+//@desc Setas para virar. Coma as moedas sem bater.
+//@desc_en Arrows to steer. Eat the coins without crashing.
 
 // Cobrinha - app do BitOS (BitScript)
 var TOPO = 14
@@ -81,7 +81,7 @@ func placar() {
   se estado == 0 {
     retr(8, 62, 112, 40, 8, FUNDO); bordar(8, 62, 112, 40, 8, BTC)
     textoc(64, 68, tr("Cobrinha", "Snake"), 1, BTC)
-    textoc(64, 80, tr("gire: virar", "turn: steer"))
+    textoc(64, 80, tr("setas: virar", "arrows: steer"))
     textoc(64, 91, tr("cima:esq baixo:dir", "up:left down:right"), 1, CINZA)
   }
   se estado == 2 { fim() }
