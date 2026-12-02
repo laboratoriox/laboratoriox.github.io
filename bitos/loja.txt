@@ -1,7 +1,7 @@
 # Bit Store - gerado por gerar_loja.py
 # app|id|versao|cor|nome|name|descricao|description|kb
 # papel|arquivo.raw|nome|name|kb
-app|batimentos|1|0xF800|Batimentos|Heart rate|BPM e oxigenio (SpO2) pelo sensor MAX30102.|BPM and oxygen (SpO2) from the MAX30102 sensor.|2
+app|batimentos|2|0xF800|Batimentos|Heart rate|Medicao de 30 s: BPM e oxigenio (SpO2) com resultado e historico.|30 s check: BPM and oxygen (SpO2) with result and history.|9
 app|bitprice|2|0xF4A0|Bit Price|Bit Price|Preco do Bitcoin em dolar e real, com grafico de 24 h.|Bitcoin price in USD and BRL with a 24 h chart.|6
 app|blocos|2|0x7817|Blocos|Blocks|Setas movem, OK gira a peca. Complete linhas!|Arrows move, OK rotates. Clear lines!|5
 app|calc|2|0xFD20|Calc|Calc|Calculadora: setas para escolher a tecla, OK para apertar.|Calculator: arrows pick a key, OK presses it.|3
