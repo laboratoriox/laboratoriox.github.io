@@ -1,41 +1,231 @@
 //@nome Batimentos
 //@name Heart rate
 //@cor 0xF800
-//@versao 1
-//@desc BPM e oxigenio (SpO2) pelo sensor MAX30102.
-//@desc_en BPM and oxygen (SpO2) from the MAX30102 sensor.
+//@versao 2
+//@desc Medicao de 30 s: BPM e oxigenio (SpO2) com resultado e historico.
+//@desc_en 30 s check: BPM and oxygen (SpO2) with result and history.
 
-// Batimentos - app do BitOS (BitScript). O sensor so liga com o app aberto.
+// Batimentos v2 - app do BitOS (BitScript).
+// Mede por 30 segundos e so entao da o resultado (mediana das leituras boas).
+// Durante a medicao a tela nao apaga; no resultado o sensor desliga para poupar bateria.
+// Nao e aparelho medico: serve para acompanhar, nao para diagnostico.
+
+var DURACAO = 30000     // ms de medicao
+var AQUECER = 6000      // ms iniciais descartados (sensor estabilizando)
+var TOLERA = 2500       // ms sem dedo antes de recomecar
+
+var estado = 0          // 0 esperando dedo, 1 medindo, 2 resultado, 3 historico
 var quadro = 0
-func iniciar() { sensor(sim) }
-func ao_sair() { sensor(nao) }
-func passo() { quadro++; acesa(dedo()) }
+var inicio = 0          // ms em que a medicao comecou (ajustado nas pausas)
+var semDedoDesde = 0
+var ultAmostra = 0
+var bpms = lista()
+var oxis = lista()
+var resBpm = 0
+var resOxi = 0
+var resQual = 0         // 0 ruim, 1 media, 2 boa
+var aviso_ = ""
+var avisoAte = 0
+var hist = ""           // "hh:mm,bpm,oxi,q|..." (ultimas 6)
+
+func doisDig(n) { se n < 10 { retorna "0" + n } retorna txt(n) }
 func coracao(x, y, r, c) {
   circ(x - r / 2, y, r / 2 + 1, c); circ(x + r / 2, y, r / 2 + 1, c)
   para (var i = 0; i <= r; i++) { var w = r + 1 - i; ret(x - w, y + i, w * 2, 1, c) }
 }
+func ordenar(l) {                       // insercao: listas pequenas
+  para (var i = 1; i < tam(l); i++) {
+    var v = l[i]; var j = i - 1
+    enquanto j >= 0 && l[j] > v { l[j + 1] = l[j]; j-- }
+    l[j + 1] = v
+  }
+}
+func mediana(l) {
+  var n = tam(l)
+  se n == 0 { retorna 0 }
+  ordenar(l)
+  se n % 2 == 1 { retorna l[int(n / 2)] }
+  retorna int((l[n / 2 - 1] + l[n / 2]) / 2 + 0.5)
+}
+// tira leituras longe da mediana (movimento, batida perdida) e devolve a mediana do que sobrou
+func limpar(l, margem) {
+  var m = mediana(l)
+  se m <= 0 { retorna lista() }
+  var boa = lista()
+  para (var i = 0; i < tam(l); i++) { se abs(l[i] - m) <= margem { poe(boa, l[i]) } }
+  retorna boa
+}
+
+func comecar() {
+  estado = 0; bpms = lista(); oxis = lista(); aviso_ = ""
+  sensor(sim); acesa(sim)
+}
+func avisar(t) { aviso_ = t; avisoAte = ms() + 2500 }
+
+func terminar() {
+  var bruto = tam(bpms)
+  var boaB = limpar(bpms, 8)
+  var boaO = limpar(oxis, 2)
+  resBpm = mediana(boaB)
+  resOxi = mediana(boaO)
+  // qualidade: quanto das leituras ficou perto da mediana
+  var frac = 0
+  se bruto > 0 { frac = tam(boaB) * 100 / bruto }
+  resQual = 0
+  se bruto >= 20 && frac >= 80 { resQual = 2 } senao se bruto >= 10 && frac >= 55 { resQual = 1 }
+  se resBpm <= 0 { resQual = 0 }
+  estado = 2
+  sensor(nao); acesa(nao)               // resultado na tela; sensor desliga
+  se resBpm > 0 {
+    var item = doisDig(hora()) + ":" + doisDig(minuto()) + "," + resBpm + "," + resOxi + "," + resQual
+    hist = item + "|" + hist
+    var partes = separar(hist)
+    se tam(partes) > 6 { hist = ""; para (var i = 0; i < 6; i++) { se i > 0 { hist = hist + "|" } hist = hist + partes[i] } }
+    guarda("hist", hist)
+  }
+}
+func separar(s) {
+  var l = lista(); var i = 0
+  enquanto i < tam(s) {
+    var j = acha(s, "|", i)
+    se j < 0 { j = tam(s) }
+    se j > i { poe(l, fatia(s, i, j)) }
+    i = j + 1
+  }
+  retorna l
+}
+func campo(s, k) {                      // k-esimo campo separado por virgula
+  var i = 0
+  para (var n = 0; n < k; n++) { i = acha(s, ",", i) + 1; se i <= 0 { retorna "" } }
+  var j = acha(s, ",", i); se j < 0 { j = tam(s) }
+  retorna fatia(s, i, j)
+}
+
+func iniciar() { hist = pega("hist", ""); comecar() }
+func ao_sair() { sensor(nao); acesa(nao) }
+
+func passo() {
+  quadro++
+  var t = ms()
+  se estado == 0 {
+    se dedo() { estado = 1; inicio = t; ultAmostra = t; semDedoDesde = 0; bpms = lista(); oxis = lista() }
+    retorna
+  }
+  se estado == 1 {
+    se !dedo() {
+      se semDedoDesde == 0 { semDedoDesde = t }
+      se t - semDedoDesde > TOLERA { estado = 0; bpms = lista(); oxis = lista(); avisar(tr("Dedo saiu: recomecando", "Finger off: restarting")) }
+      retorna
+    }
+    se semDedoDesde != 0 { inicio += t - semDedoDesde; semDedoDesde = 0 }   // pausa curta nao conta
+    var passou = t - inicio
+    // uma amostra a cada meio segundo, depois do aquecimento
+    se passou > AQUECER && t - ultAmostra >= 500 {
+      ultAmostra = t
+      var b = bpm(); var o = spo2()
+      se b >= 35 && b <= 210 { poe(bpms, b) }
+      se o >= 70 && o <= 100 { poe(oxis, o) }
+    }
+    se passou >= DURACAO { terminar() }
+  }
+}
+
+func evento(e) {
+  se estado == 1 { se e == CLIQUE { comecar(); avisar(tr("Cancelado", "Cancelled")) } retorna }
+  se estado == 2 {
+    se e == CLIQUE { comecar() }
+    se e == CIMA || e == BAIXO { estado = 3 }
+    retorna
+  }
+  se estado == 3 { se e == CLIQUE || e == CIMA || e == BAIXO { estado = 2 } retorna }
+  se estado == 0 && (e == CIMA || e == BAIXO) && hist != "" { sensor(nao); acesa(nao); estado = 3 }
+}
+
+func cabecalho(t) {
+  ret(0, 0, 128, 16, VERM); texto(4, 4, t)
+  textod(124, 4, doisDig(hora()) + ":" + doisDig(minuto()), 1, BRANCO)
+}
+func nomeQual(q) { se q == 2 { retorna tr("boa", "good") } se q == 1 { retorna tr("media", "fair") } retorna tr("ruim", "poor") }
+func corQual(q) { se q == 2 { retorna VERDE } se q == 1 { retorna AMARELO } retorna VERM }
+
 func desenhar() {
   limpa(PRETO)
-  ret(0, 0, 128, 16, VERM); texto(4, 4, tr("Batimentos", "Heart rate"))
   se !temsensor() {
+    cabecalho(tr("Batimentos", "Heart rate"))
     coracao(64, 48, 18, CAIXA)
     textoc(64, 90, tr("Sensor nao", "Sensor not"), 1, VERM); textoc(64, 102, tr("encontrado", "found"), 1, VERM)
     textoc(64, 118, tr("Veja os fios D4/D5", "Check wires D4/D5"), 1, CINZA)
     retorna
   }
-  se !dedo() {
-    coracao(64, 48, 18, CAIXA)
-    textoc(64, 90, tr("Coloque o dedo", "Place your finger")); textoc(64, 102, tr("no sensor", "on the sensor"))
+  se estado == 0 {
+    cabecalho(tr("Batimentos", "Heart rate"))
+    coracao(64, 44, 18, CAIXA)
+    textoc(64, 84, tr("Coloque o dedo", "Place your finger")); textoc(64, 96, tr("no sensor", "on the sensor"))
+    textoc(64, 114, tr("leve, sem apertar", "light, don't press"), 1, CINZA)
+    textoc(64, 124, tr("e fique parado", "and keep still"), 1, CINZA)
+    se hist != "" { textoc(64, 146, tr("setas: historico", "arrows: history"), 1, CINZA) }
+    se aviso_ != "" && ms() < avisoAte { ret(0, 134, 128, 11, LARANJA); textoc(64, 136, aviso_, 1, PRETO) }
     retorna
   }
-  var b = bpm(); var o = spo2()
-  var per = 30
-  se b > 30 { per = int(1800 / b) }
-  var r = 18
-  se quadro % per < 4 { r = 22 }
-  coracao(64, 46, r, VERM)
-  se b > 0 { textoc(64, 78, b, 4) } senao { textoc(64, 78, "--", 4) }
-  textoc(64, 112, "BPM", 1, CINZA)
-  se o > 0 { textoc(64, 126, "SpO2 " + o + "%", 2, TEAL) } senao { textoc(64, 126, "SpO2 --", 2, TEAL) }
+  se estado == 1 {
+    cabecalho(tr("Medindo...", "Measuring..."))
+    var passou = ms() - inicio
+    se semDedoDesde != 0 { passou = semDedoDesde - inicio }
+    var falta = int((DURACAO - passou) / 1000) + 1
+    se falta < 0 { falta = 0 }
+    // coracao batendo no ritmo atual
+    var b = bpm()
+    var per = 30
+    se b > 30 { per = int(1800 / b) }
+    var r = 16
+    se quadro % per < 4 { r = 20 }
+    coracao(64, 40, r, VERM)
+    textoc(64, 72, falta + " s", 3, BRANCO)
+    // barra de progresso
+    var w = int(112 * min(passou, DURACAO) / DURACAO)
+    retr(8, 100, 112, 8, 4, CAIXA); se w > 4 { retr(8, 100, w, 8, 4, VERM) }
+    se semDedoDesde != 0 { textoc(64, 116, tr("Cade o dedo?", "Finger?"), 1, LARANJA) }
+    senao se passou < AQUECER { textoc(64, 116, tr("ajustando o sensor", "settling the sensor"), 1, CINZA) }
+    senao { textoc(64, 116, tr("fique parado", "keep still"), 1, CINZA) }
+    textoc(64, 146, tr("OK: cancelar", "OK: cancel"), 1, CINZA)
+    retorna
+  }
+  se estado == 2 {
+    cabecalho(tr("Resultado", "Result"))
+    se resBpm <= 0 {
+      coracao(64, 44, 18, CAIXA)
+      textoc(64, 82, tr("Nao deu para ler", "Could not read"), 1, VERM)
+      textoc(64, 96, tr("Dedo leve e parado,", "Light, still finger,"), 1, CINZA)
+      textoc(64, 106, tr("mao quente ajuda", "warm hands help"), 1, CINZA)
+    } senao {
+      coracao(22, 34, 10, VERM)
+      textoc(76, 26, resBpm, 3, BRANCO); textoc(76, 52, "BPM", 1, CINZA)
+      ret(8, 66, 112, 1, CAIXA)
+      texto(8, 74, "SpO2", 1, TEAL)
+      se resOxi > 0 { textoc(76, 72, resOxi + "%", 3, TEAL) } senao { textoc(76, 76, "--", 2, TEAL) }
+      se resOxi > 0 && resOxi < 94 { textoc(64, 100, tr("oxigenio baixo: repita", "low oxygen: repeat"), 1, LARANJA) }
+      textoc(64, 114, tr("leitura ", "signal ") + nomeQual(resQual), 1, corQual(resQual))
+    }
+    textoc(64, 136, tr("OK: medir de novo", "OK: measure again"), 1, OURO)
+    textoc(64, 148, tr("setas: historico", "arrows: history"), 1, CINZA)
+    retorna
+  }
+  se estado == 3 {
+    cabecalho(tr("Historico", "History"))
+    var l = separar(hist)
+    se tam(l) == 0 { textoc(64, 70, tr("Nada ainda", "Nothing yet"), 1, CINZA) }
+    texto(6, 22, tr("hora", "time"), 1, CINZA); textod(84, 22, "BPM", 1, CINZA); textod(122, 22, "SpO2", 1, CINZA)
+    para (var i = 0; i < tam(l); i++) {
+      var y = 36 + i * 17
+      var q = num(campo(l[i], 3))
+      ret(2, y + 2, 3, 3, corQual(q))
+      texto(8, y, campo(l[i], 0), 1, BRANCO)
+      textod(84, y, campo(l[i], 1), 1, BRANCO)
+      var o = campo(l[i], 2)
+      se o == "0" { o = "--" } senao { o = o + "%" }
+      textod(122, y, o, 1, TEAL)
+    }
+    textoc(64, 148, tr("OK: voltar", "OK: back"), 1, CINZA)
+  }
 }
 func icone(x, y, c) { coracao(x, y - 6, 16, BRANCO) }
